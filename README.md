@@ -13,12 +13,26 @@ See [Accessibility statement](ACCESSIBILITY.MD), [contributing guide](CONTRIBUTI
 ## Running with Docker
 
 ```sh
-cp .env.example .env        # PPMD_MODE=production (default) or development
-docker compose up --build   # open http://127.0.0.1:8080
+cp .env.example .env
+mkdir -p certs
+chmod 700 certs
+openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 365 \
+  -keyout certs/localhost.key -out certs/localhost.crt \
+  -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+chmod 600 certs/localhost.key
+# On Linux, set PPMD_UID and PPMD_GID in .env to the output of id -u and id -g.
+docker compose up --build   # open https://127.0.0.1:8080
 ```
 
+The gateway must be able to read the certificate and key as the configured
+non-root `PPMD_UID`/`PPMD_GID`; the example defaults to 1000:1000. Keep the private key
+private and never commit it. The certificate is valid for `localhost` and
+`127.0.0.1`; browsers will warn until you explicitly trust the self-signed
+certificate. To renew it, generate a new certificate and restart the gateway
+with `docker compose restart gateway`. `HOST_PORT` changes the HTTPS port.
+
 - `PPMD_MODE=production`: all logging disabled, nothing written to stdout/stderr, Docker log driver `none`.
-- The app container sits on an `internal: true` network (no internet route); a socat gateway publishes the port on localhost only.
+- The app container sits on an `internal: true` network (no internet route); an HTTPS gateway publishes the port on localhost only. HTTP is not exposed.
 - Read-only filesystem, all capabilities dropped, strict CSP (`connect-src 'self'`), `no-store` caching, no browser storage (settings/themes are in memory only).
 - Update checks, external links and the Electron-only desktop PDF path have been removed.
 
